@@ -1,0 +1,14 @@
+http:
+  routers:
+    _traefik-dashboard:
+      entryPoints: [websecure]
+      rule: Host(`traefik.loko.test`) && (Path(`/`) || PathPrefix(`/dashboard`) || PathPrefix(`/api`))
+      priority: 100
+      service: api@internal
+      tls: {}
+      middlewares: [_traefik-dashboard-redirect]
+  middlewares:
+    _traefik-dashboard-redirect:
+      redirectRegex:
+        regex: '^(https://[^/]+)/?$'
+        replacement: '${1}/dashboard/'

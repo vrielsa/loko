@@ -1,0 +1,50 @@
+services:
+  traefik:
+    image: traefik:v3
+    hostname: traefik.loko.test
+    networks:
+      default:
+        use_service_name_alias: false
+        aliases: [traefik.loko.test]
+    command:
+      - --api=true
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=:443
+      - --entrypoints.websecure.address=:443
+      - --providers.file.directory=/etc/traefik/routes
+    volumes:
+      - type: bind
+        source: ${LOKO_ROUTES_DIR}
+        target: /etc/traefik/routes
+        read_only: true
+      - type: bind
+        source: ${LOKO_TLS_DIR}
+        target: /etc/traefik/certs
+        read_only: true
+      - type: bind
+        source: ${LOKO_CA_DIR}
+        target: /etc/traefik/ca
+        read_only: true
+    ports:
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
+
+  mailpit:
+    image: axllent/mailpit:v1.35
+    hostname: mailpit.loko.test
+    networks:
+      default:
+        use_service_name_alias: false
+        aliases: [mailpit.loko.test]
+    environment:
+      MP_DATABASE: /data/mailpit.db
+      MP_DISABLE_VERSION_CHECK: "true"
+    volumes:
+      - mailpit:/data
+
+networks:
+  default:
+    name: loko-shared
+
+volumes:
+  mailpit:

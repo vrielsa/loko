@@ -1,0 +1,73 @@
+services:
+  redis:
+    image: redis:${LOKO_REDIS_VERSION}
+    hostname: ${LOKO_HOST_PREFIX}-redis
+    profiles: [redis]
+    networks:
+      default:
+        use_service_name_alias: false
+        aliases: ["redis.${LOKO_PROJECT_NAME}.loko.test"]
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis:/data
+
+  rabbitmq:
+    image: rabbitmq:${LOKO_RABBITMQ_VERSION}
+    hostname: ${LOKO_HOST_PREFIX}-rabbitmq
+    profiles: [rabbitmq]
+    networks:
+      default:
+        use_service_name_alias: false
+        aliases: ["rabbitmq.${LOKO_PROJECT_NAME}.loko.test"]
+    environment:
+      RABBITMQ_DEFAULT_USER: loko
+      RABBITMQ_DEFAULT_PASS: loko
+      # Existing volumes store their data under this node name.
+      RABBITMQ_NODENAME: rabbit@rabbitmq
+    extra_hosts:
+      rabbitmq: "127.0.0.1"
+    volumes:
+      - rabbitmq:/var/lib/rabbitmq
+
+  mysql:
+    image: mysql:${LOKO_MYSQL_VERSION}
+    hostname: ${LOKO_HOST_PREFIX}-mysql
+    profiles: [mysql]
+    networks:
+      default:
+        use_service_name_alias: false
+        aliases: ["mysql.${LOKO_PROJECT_NAME}.loko.test"]
+    environment:
+      MYSQL_DATABASE: loko
+      MYSQL_USER: loko
+      MYSQL_PASSWORD: loko
+      MYSQL_ROOT_PASSWORD: loko
+    volumes:
+      - mysql:/var/lib/mysql
+
+  postgres:
+    image: postgres:${LOKO_POSTGRES_VERSION}
+    hostname: ${LOKO_HOST_PREFIX}-postgres
+    profiles: [postgres]
+    networks:
+      default:
+        use_service_name_alias: false
+        aliases: ["postgres.${LOKO_PROJECT_NAME}.loko.test"]
+    environment:
+      POSTGRES_DB: loko
+      POSTGRES_USER: loko
+      POSTGRES_PASSWORD: loko
+      PGDATA: /var/lib/postgresql/loko
+    volumes:
+      - postgres:/var/lib/postgresql
+
+networks:
+  default:
+    name: loko-shared
+    external: true
+
+volumes:
+  redis:
+  rabbitmq:
+  mysql:
+  postgres:

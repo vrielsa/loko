@@ -1,0 +1,9 @@
+tls:
+  certificates:
+    - certFile: /etc/traefik/certs/cert.pem
+      keyFile: /etc/traefik/certs/key.pem
+http:
+  serversTransports:
+    loko-tls:
+      rootCAs:
+        - /etc/traefik/ca/root.crt

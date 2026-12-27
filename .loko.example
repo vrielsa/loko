@@ -1,0 +1,17 @@
+# Save as .loko in the project root.
+PROJECT_NAME=example-project # Must be unique on this Docker host.
+TEMPLATE=laravel
+# Web URL: https://example-project.loko.test
+
+REDIS_ENABLED=true
+RABBITMQ_ENABLED=false
+MYSQL_ENABLED=false
+POSTGRES_ENABLED=true
+
+# Defaults. Uncomment a line to pin or override its version.
+# PHP_VERSION=8.5
+# NODE_VERSION=24
+# REDIS_VERSION=7
+# RABBITMQ_VERSION=4
+# MYSQL_VERSION=8.4
+# POSTGRES_VERSION=17

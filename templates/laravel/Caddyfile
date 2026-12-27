@@ -1,0 +1,18 @@
+{
+    auto_https off
+}
+
+(laravel) {
+    root * /app/public
+    php_fastcgi unix//run/loko-fpm/sockets/php-fpm.sock
+    file_server
+}
+
+http://:80 {
+    import laravel
+}
+
+https://:443 {
+    tls /etc/caddy/certs/cert.pem /etc/caddy/certs/key.pem
+    import laravel
+}

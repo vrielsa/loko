@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+from loko_gateway import local_ca, start_shared_services, stop_shared_services
+from loko_project import Project, exec_app, find_config, start_project, stop_project
+
+
+def run():
+    parser = argparse.ArgumentParser(
+        description="Run local projects with Docker Compose.",
+        epilog="Templates can provide extra commands, such as Laravel's 'art'.",
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("start", help="Build and start the project")
+    commands.add_parser("stop", help="Stop the project's containers")
+    commands.add_parser("ssh", help="Open a shell in the app container")
+    service = commands.add_parser("service", help="Manage shared Loko services")
+    services = service.add_subparsers(dest="action", required=True)
+    services.add_parser("start", help="Start shared Loko services")
+    services.add_parser("stop", help="Stop shared Loko services")
+    services.add_parser("ca", help="Print the local root certificate path")
+
+    args = sys.argv[1:]
+    state = (Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "loko").resolve()
+    # Template commands receive their arguments verbatim, including --help.
+    if args and not args[0].startswith("-") and args[0] not in ("start", "stop", "ssh", "service"):
+        config = find_config()
+        if config:
+            project = Project.load(state, config)
+            command = project.template.commands.get(args[0])
+            if command:
+                return exec_app(project, [*command, *args[1:]])
+
+    options = parser.parse_args(args)
+    if options.command == "service":
+        if options.action == "ca":
+            print(local_ca(state))
+            return 0
+        if options.action == "stop":
+            return stop_shared_services(state)
+        return start_shared_services(state)
+
+    project = Project.load(state)
+    if options.command == "start":
+        return start_project(project)
+    if options.command == "stop":
+        return stop_project(project)
+    return exec_app(project, ["/bin/bash"])
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(run())
+    except (OSError, ValueError) as error:
+        sys.exit(f"loko: {error}")
+    except subprocess.CalledProcessError as error:
+        sys.exit(error.returncode)
+    except KeyboardInterrupt:
+        sys.exit(130)

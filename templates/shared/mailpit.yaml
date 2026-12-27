@@ -1,0 +1,13 @@
+http:
+  routers:
+    _mailpit:
+      entryPoints: [websecure]
+      rule: Host(`mailpit.loko.test`)
+      priority: 100
+      service: _mailpit
+      tls: {}
+  services:
+    _mailpit:
+      loadBalancer:
+        servers:
+          - url: http://mailpit.loko.test:8025

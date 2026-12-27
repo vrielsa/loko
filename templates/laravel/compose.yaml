@@ -1,0 +1,57 @@
+services:
+  app:
+    build:
+      context: ${LOKO_TEMPLATE_DIR}
+      additional_contexts:
+        loko_ca: ${LOKO_CA_DIR}
+      args:
+        PHP_VERSION: ${LOKO_PHP_VERSION}
+        NODE_VERSION: ${LOKO_NODE_VERSION}
+    user: "${LOKO_UID}:${LOKO_GID}"
+    hostname: ${LOKO_HOST_PREFIX}-app
+    command: ["php-fpm", "-R"]
+    working_dir: /app
+    environment:
+      HOME: /tmp
+      LOKO_FPM_USER: ${LOKO_ROOTLESS_USER:-www-data}
+      NODE_EXTRA_CA_CERTS: /usr/local/share/ca-certificates/loko.crt
+    volumes:
+      - type: bind
+        source: .
+        target: /app
+      - fpm-socket:/run/loko-fpm
+    networks:
+      default:
+        use_service_name_alias: false
+        aliases: ["app.${LOKO_PROJECT_NAME}.loko.test"]
+
+  caddy:
+    image: caddy:2-alpine
+    depends_on: [app]
+    hostname: ${LOKO_HOST_PREFIX}-caddy
+    networks:
+      default:
+        use_service_name_alias: false
+        aliases: ["caddy.${LOKO_PROJECT_NAME}.loko.test", "${LOKO_PROJECT_NAME}.loko.test"]
+    volumes:
+      - type: bind
+        source: .
+        target: /app
+        read_only: true
+      - type: bind
+        source: ${LOKO_TEMPLATE_DIR}/Caddyfile
+        target: /etc/caddy/Caddyfile
+        read_only: true
+      - type: bind
+        source: ${LOKO_TLS_DIR}
+        target: /etc/caddy/certs
+        read_only: true
+      - type: volume
+        source: fpm-socket
+        target: /run/loko-fpm
+        read_only: true
+        volume:
+          nocopy: true
+
+volumes:
+  fpm-socket:

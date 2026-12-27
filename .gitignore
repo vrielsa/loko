@@ -1,0 +1,26 @@
+# Local configuration and credentials
+/.loko
+.env
+.env.*
+!.env.example
+/.agents/
+/.aws/
+/.codex/
+
+# Loko runtime state and private keys
+/authority/
+/certificates/
+/project-locks/
+/routes/
+/lock
+*.key
+*.pem
+mailpit.db*
+
+# Python and local editor files
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.DS_Store
+*.swp

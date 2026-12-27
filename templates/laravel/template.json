@@ -1,0 +1,11 @@
+{
+  "app_service": "app",
+  "web_service": "caddy",
+  "defaults": {
+    "PHP_VERSION": "8.5",
+    "NODE_VERSION": "24"
+  },
+  "commands": {
+    "art": ["php", "artisan"]
+  }
+}
