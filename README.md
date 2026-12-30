@@ -5,19 +5,25 @@ template, versies en extra services vast in een `.loko`-bestand.
 
 ## Installeren
 
-Installeer Python 3.9 of nieuwer, OpenSSL 1.1.1 of nieuwer, Docker en de Docker
-Compose-plugin 5.7.0 of nieuwer met BuildKit-ondersteuning. Zet daarna
-vanuit deze repository `loko` op je `PATH` met een symlink.
+Installeer Git, Python 3.9 of nieuwer, OpenSSL 1.1.1 of nieuwer, Docker en de
+Docker Compose-plugin 5.7.0 of nieuwer met BuildKit-ondersteuning. Voer daarna uit:
 
 ```sh
-mkdir -p "$HOME/.local/bin"
-ln -s "$PWD/loko" "$HOME/.local/bin/loko"
-export PATH="$HOME/.local/bin:$PATH"
+curl -fsSL https://raw.githubusercontent.com/vrielsa/loko/main/install.sh -o install.sh
+sh install.sh
 ```
 
-Voeg de laatste regel toe aan je shellconfiguratie als de map nog niet op je
-`PATH` staat. Bewaar de Loko-repository op dezelfde locatie als je de symlink
-blijft gebruiken. Het uitvoerbare script laadt de templates uit die repository.
+Het script kloont Loko naar `${XDG_DATA_HOME:-$HOME/.local/share}/loko/cli`
+en maakt een symlink in `~/bin` op macOS en `~/.local/bin` op andere
+Unix-systemen. Voeg de getoonde `export`-regel toe aan je shellconfiguratie
+als de map nog niet op je `PATH` staat. Heb je eerder zelf een symlink
+gemaakt? Verwijder dan eerst die symlink.
+
+Werk Loko bij met `loko self-update`. De installatie en updates gebruiken de
+hoogste stabiele Git-tag (`v1.2.3` of `1.2.3`) en starten de gedeelde services.
+Zolang er geen stabiele tag is, gebruikt Loko de standaardbranch.
+Als Docker niet beschikbaar is, blijft Loko geïnstalleerd. Start Docker en
+voer daarna `loko service start` uit.
 
 ## Een Laravel-project starten
 

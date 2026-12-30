@@ -2,11 +2,29 @@
 import argparse
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
 from loko_gateway import local_ca, start_shared_services, stop_shared_services
 from loko_project import Project, exec_app, find_config, project_logs, start_project, stop_project
+
+
+def self_update(state):
+    repo = state / "cli"
+    if Path(__file__).resolve().parent != repo or not (repo / ".git").is_dir():
+        raise ValueError("self-update requires an installation made with install.sh")
+
+    git = ["git", "-C", str(repo)]
+    if subprocess.check_output([*git, "status", "--porcelain"]):
+        raise ValueError("Local changes in the Loko installation. Update cancelled.")
+    subprocess.run([*git, "fetch", "--tags", "origin"], check=True)
+    tags = subprocess.check_output([*git, "tag"], text=True)
+    stable = [tag for tag in tags.splitlines() if re.fullmatch(r"v?\d+\.\d+\.\d+", tag)]
+    release = max(stable, key=lambda tag: tuple(map(int, tag.lstrip("v").split("."))), default=None)
+    target = f"refs/tags/{release}" if release else "origin/HEAD"
+    subprocess.run([*git, "checkout", "--detach", target], check=True)
+    os.execv(repo / "loko", ["loko", "service", "start"])
 
 
 def run():
@@ -19,6 +37,7 @@ def run():
     commands.add_parser("stop", help="Stop the project's containers")
     commands.add_parser("ssh", help="Open a shell in the app container")
     commands.add_parser("logs", help="Show logs for the current project", add_help=False)
+    commands.add_parser("self-update", help="Install the latest stable Loko release and start shared services")
     service = commands.add_parser("service", help="Manage shared Loko services")
     services = service.add_subparsers(dest="action", required=True)
     services.add_parser("start", help="Start shared Loko services")
@@ -31,7 +50,7 @@ def run():
         return project_logs(Project.load(state), args[1:])
 
     # Template commands receive their arguments verbatim, including --help.
-    if args and not args[0].startswith("-") and args[0] not in ("start", "stop", "ssh", "service"):
+    if args and not args[0].startswith("-") and args[0] not in ("start", "stop", "ssh", "service", "self-update"):
         config = find_config()
         if config:
             project = Project.load(state, config)
@@ -40,12 +59,19 @@ def run():
                 return exec_app(project, [*command, *args[1:]])
 
     options = parser.parse_args(args)
+    if options.command == "self-update":
+        return self_update(state)
     if options.command == "service":
         if options.action == "ca":
             print(local_ca(state))
             return 0
         if options.action == "stop":
             return stop_shared_services(state)
+        try:
+            subprocess.run(["docker", "info"], stdout=subprocess.DEVNULL, check=True)
+            subprocess.run(["docker", "compose", "version"], stdout=subprocess.DEVNULL, check=True)
+        except (OSError, subprocess.CalledProcessError):
+            raise ValueError("Docker is unavailable. Install Docker with Compose, start Docker and run 'loko service start'.")
         return start_shared_services(state)
 
     project = Project.load(state)

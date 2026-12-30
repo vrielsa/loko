@@ -51,6 +51,44 @@ class LokoTest(unittest.TestCase):
             text=True, capture_output=True, check=True, timeout=8,
         ).stdout.splitlines()
 
+    def test_install_and_self_update(self):
+        source = self.workspace / "source"
+        self.env.update(HOME=str(self.workspace), GIT_CONFIG_NOSYSTEM="1")
+        source.mkdir()
+        for name in (".gitignore", "loko", "loko_gateway.py", "loko_project.py", "loko_tls.py", "templates"):
+            if name == "templates":
+                shutil.copytree(ROOT / name, source / name)
+            else:
+                shutil.copy(ROOT / name, source / name)
+
+        def git(*args):
+            return self.invoke(*args, executable="git", cwd=source)
+
+        git("init")
+        self.env["GIT_CONFIG_GLOBAL"] = str(self.workspace / ".gitconfig")
+        git("config", "--global", f"url.{source}.insteadOf", "https://github.com/vrielsa/loko.git")
+        git("add", ".")
+        git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "initial")
+        installed = self.invoke(executable=ROOT / "install.sh")
+        self.assertEqual(installed[-2:], ["up", "--detach"])
+        cli = self.workspace / ("bin" if os.uname().sysname == "Darwin" else ".local/bin") / "loko"
+        self.assertEqual(cli.resolve(), self.state / "cli/loko")
+        git("tag", "v1.9.0")
+        (source / "version").write_text("new")
+        git("add", "version")
+        git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "release")
+        git("tag", "1.10.0")
+        (source / "version").write_text("preview")
+        git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-am", "preview")
+        git("tag", "v2.0.0-rc1")
+        updated = self.invoke("self-update", executable=cli)
+        self.assertEqual(updated[-2:], ["up", "--detach"])
+        self.assertEqual((cli.resolve().parent / "version").read_text(), "new")
+        (self.workspace / "docker").write_text("#!/bin/sh\nexit 1\n")
+        with self.assertRaises(subprocess.CalledProcessError) as failure:
+            self.invoke("self-update", executable=cli)
+        self.assertIn("loko service start", failure.exception.stderr)
+
     def test_shared_services_and_project_commands(self):
         workspace = self.workspace
         project = self.project
