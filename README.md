@@ -170,7 +170,8 @@ to `mailpit.loko.test:1025` on the shared network.
 
 The Laravel template uses Caddy to serve `public/` and forward PHP requests
 to PHP-FPM over a project-specific Unix socket. The app image trusts Loko's
-local root certificate and includes the `intl` and `bcmath` extensions.
+local root certificate and includes `intl`, `bcmath`, and PCOV for code coverage.
+PHP runs without a memory limit (`memory_limit = -1`) for both CLI and FPM.
 `loko start` rebuilds the image when the Dockerfile changes.
 
 Choose PHP and Node versions with official image tags matching

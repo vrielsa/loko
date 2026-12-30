@@ -9,8 +9,9 @@ FROM php:${PHP_VERSION}-fpm-bookworm
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git libicu-dev libpq-dev libzip-dev unzip \
     && docker-php-ext-install bcmath intl pcntl pdo_mysql pdo_pgsql zip \
-    && pecl install redis \
-    && docker-php-ext-enable redis \
+    && pecl install redis pcov \
+    && docker-php-ext-enable redis pcov \
+    && echo "memory_limit = -1" > "$PHP_INI_DIR/conf.d/loko-memory.ini" \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
