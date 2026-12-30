@@ -3,7 +3,9 @@
   "web_service": "caddy",
   "defaults": {
     "PHP_VERSION": "8.5",
-    "NODE_VERSION": "24"
+    "NODE_VERSION": "24",
+    "VITE_ENABLED": "false",
+    "REVERB_ENABLED": "false"
   },
   "commands": {
     "art": ["php", "artisan"]

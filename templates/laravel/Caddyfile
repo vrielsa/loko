@@ -3,9 +3,32 @@
 }
 
 (laravel) {
-    root * /app/public
-    php_fastcgi unix//run/loko-fpm/sockets/php-fpm.sock
-    file_server
+    @vite expression `{$LOKO_VITE_ENABLED:false} && path('/_loko/vite/*')`
+    handle @vite {
+        reverse_proxy vite.{$LOKO_PROJECT_NAME}.loko.test:5173
+    }
+
+    @reverb expression `{$LOKO_REVERB_ENABLED:false} && path('/_loko/reverb/app/*')`
+    handle @reverb {
+        uri strip_prefix /_loko/reverb
+        reverse_proxy reverb.{$LOKO_PROJECT_NAME}.loko.test:8080
+    }
+
+    @reverbHost expression `{$LOKO_REVERB_ENABLED:false} && host('reverb.{$LOKO_PROJECT_NAME}.loko.test')`
+    handle @reverbHost {
+        handle /app/* {
+            reverse_proxy reverb.{$LOKO_PROJECT_NAME}.loko.test:8080
+        }
+        handle {
+            respond 404
+        }
+    }
+
+    handle {
+        root * /app/public
+        php_fastcgi unix//run/loko-fpm/sockets/php-fpm.sock
+        file_server
+    }
 }
 
 http://:80 {

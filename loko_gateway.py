@@ -59,9 +59,9 @@ def stop_shared_services(state):
         return shared_compose(state, "--profile", "*", "stop")
 
 
-def register_project_route(path, domain, web_host):
+def register_project_route(path, domain, web_host, *, reverb_host=None):
     name = path.stem
-    write_route(path, f"""http:
+    config = f"""http:
   routers:
     "{name}":
       entryPoints: [websecure]
@@ -74,4 +74,20 @@ def register_project_route(path, domain, web_host):
         serversTransport: loko-tls
         servers:
           - url: https://{web_host}
-""")
+"""
+    if reverb_host:
+        config += f"""tcp:
+  routers:
+    "{name}":
+      entryPoints: [websecure]
+      rule: HostSNI(`{reverb_host}`)
+      service: "{name}"
+      tls:
+        passthrough: true
+  services:
+    "{name}":
+      loadBalancer:
+        servers:
+          - address: {web_host}:443
+"""
+    write_route(path, config)

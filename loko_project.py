@@ -38,10 +38,10 @@ class Template:
             raise ValueError(f"{manifest}: app_service and web_service must name template services")
         defaults, commands = (data.get(key, {}) for key in ("defaults", "commands"))
         if not isinstance(defaults, dict) or any(
-            not re.fullmatch(r"[A-Z][A-Z0-9_]*_VERSION", key) or not isinstance(value, str)
+            not re.fullmatch(r"[A-Z][A-Z0-9_]*_(VERSION|ENABLED)", key) or not isinstance(value, str)
             for key, value in defaults.items()
         ):
-            raise ValueError(f"{manifest}: defaults must map version settings to strings")
+            raise ValueError(f"{manifest}: defaults must map version and service settings to strings")
         if not isinstance(commands, dict) or any(
             not DNS_LABEL.fullmatch(key) or not isinstance(args, list) or not args
             or any(not isinstance(arg, str) or not arg for arg in args)
@@ -133,13 +133,22 @@ class Project:
         return file_lock(self.state / "project-locks" / f"{self.name}.lock")
 
     @property
+    def local_compose(self):
+        path = self.config.parent / "compose.loko.yaml"
+        return path if path.is_file() else None
+
+    @property
     def compose(self):
-        return [
+        command = [
             "docker", "compose", "--project-name", self.name,
             "--project-directory", str(self.config.parent), "--env-file", os.devnull,
             "--file", str(self.template.directory / "compose.yaml"),
             "--file", str(TEMPLATES / "project-services.yaml"),
         ]
+        local = self.local_compose
+        if local:
+            command.extend(("--file", str(local)))
+        return command
 
     def environment(self):
         env = os.environ | {f"LOKO_{key}": value for key, value in self.settings.items()}
@@ -150,6 +159,9 @@ class Project:
             host_prefix = f"{host_prefix[:41]}-{suffix}"
         env.update(
             LOKO_HOST_PREFIX=host_prefix,
+            LOKO_APP_SERVICE=self.template.app_service,
+            LOKO_PROJECT_DIR=str(self.config.parent),
+            LOKO_TEMPLATES_DIR=str(TEMPLATES),
             LOKO_TEMPLATE_DIR=str(self.template.directory),
             LOKO_CA_DIR=str(self.state / "authority" / "public"),
             LOKO_TLS_DIR=str(self.state / "certificates" / self.name / "current"),
@@ -193,9 +205,18 @@ def start_project(project):
 
         web_service = project.template.web_service
         web_host = f"{web_service}.{project.domain}"
-        env["LOKO_TLS_DIR"] = str(server_certificate(project.state, project.name, project.domain, web_host))
-        enabled = [service for service in SERVICE_VERSIONS if project.settings[f"{service.upper()}_ENABLED"] == "true"]
-        disabled = [service for service in SERVICE_VERSIONS if service not in enabled]
+        domains = [project.domain, web_host]
+        reverb_host = None
+        if project.settings.get("REVERB_ENABLED") == "true":
+            reverb_host = f"reverb.{project.domain}"
+            domains.append(reverb_host)
+        env["LOKO_TLS_DIR"] = str(server_certificate(project.state, project.name, *domains))
+        services = dict.fromkeys([
+            *SERVICE_VERSIONS,
+            *(key.removesuffix("_ENABLED").lower() for key in project.template.defaults if key.endswith("_ENABLED")),
+        ])
+        enabled = [service for service in services if project.settings[f"{service.upper()}_ENABLED"] == "true"]
+        disabled = [service for service in services if service not in enabled]
         compose = project.compose
         if disabled:
             status = subprocess.call([*compose, "--profile", "*", "stop", *disabled], env=env)
@@ -203,11 +224,12 @@ def start_project(project):
                 return status
         for service in enabled:
             compose.extend(("--profile", service))
-        status = subprocess.call([*compose, "up", "--detach", "--build", web_service, *enabled], env=env)
+        targets = [] if project.local_compose else [web_service, *enabled]
+        status = subprocess.call([*compose, "up", "--detach", "--build", *targets], env=env)
         if status:
             return status
 
-        register_project_route(project.route, project.domain, web_host)
+        register_project_route(project.route, project.domain, web_host, reverb_host=reverb_host)
         if "APP_PORT" in project.settings:
             print("loko: APP_PORT is deprecated. Traefik listens on the shared HTTP port 80.", file=sys.stderr)
         print(f"https://{project.domain}")
@@ -223,6 +245,12 @@ def stop_project(project):
         if not status:
             project.route.unlink(missing_ok=True)
         return status
+
+
+def project_logs(project, args):
+    return subprocess.call(
+        [*project.compose, "--profile", "*", "logs", *args], env=project.environment(),
+    )
 
 
 def exec_app(project, args):

@@ -7,6 +7,8 @@ REDIS_ENABLED=true
 RABBITMQ_ENABLED=false
 MYSQL_ENABLED=false
 POSTGRES_ENABLED=true
+VITE_ENABLED=false
+REVERB_ENABLED=false
 
 # Defaults. Uncomment a line to pin or override its version.
 # PHP_VERSION=8.5

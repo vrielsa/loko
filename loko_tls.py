@@ -8,7 +8,7 @@ def openssl(*args, check=True):
     result = subprocess.run(["openssl", *args], capture_output=True, text=True)
     if check and result.returncode:
         raise ValueError(f"OpenSSL failed: {result.stderr.strip()}")
-    return result.returncode
+    return result
 
 
 def root_certificate(state):
@@ -41,9 +41,12 @@ def server_certificate(state, name, *domains):
     current = directory / "current"
     certificate = current / "cert.pem"
     if certificate.is_file() and (current / "key.pem").is_file():
-        valid = openssl("verify", "-CAfile", ca, "-purpose", "sslserver", certificate, check=False) == 0
-        fresh = openssl("x509", "-checkend", str(14 * 86400), "-noout", "-in", certificate, check=False) == 0
-        if valid and fresh:
+        valid = openssl("verify", "-CAfile", ca, "-purpose", "sslserver", certificate, check=False)
+        fresh = openssl("x509", "-checkend", str(14 * 86400), "-noout", "-in", certificate, check=False)
+        san = openssl("x509", "-noout", "-ext", "subjectAltName", "-in", certificate, check=False)
+        names = {name.strip() for name in san.stdout.partition("\n")[2].split(",")}
+        covers_domains = {f"DNS:{domain}" for domain in domains} <= names
+        if valid.returncode == fresh.returncode == san.returncode == 0 and covers_domains:
             return current.resolve()
 
     token = secrets.token_hex(16)

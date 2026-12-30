@@ -1,5 +1,6 @@
 services:
   app:
+    image: ${LOKO_PROJECT_NAME}-app
     build:
       context: ${LOKO_TEMPLATE_DIR}
       additional_contexts:
@@ -29,6 +30,10 @@ services:
     image: caddy:2-alpine
     depends_on: [app]
     hostname: ${LOKO_HOST_PREFIX}-caddy
+    environment:
+      LOKO_PROJECT_NAME: ${LOKO_PROJECT_NAME}
+      LOKO_VITE_ENABLED: ${LOKO_VITE_ENABLED:-false}
+      LOKO_REVERB_ENABLED: ${LOKO_REVERB_ENABLED:-false}
     networks:
       default:
         use_service_name_alias: false
@@ -52,6 +57,58 @@ services:
         read_only: true
         volume:
           nocopy: true
+
+  vite:
+    image: ${LOKO_PROJECT_NAME}-app
+    pull_policy: never
+    profiles: [vite]
+    depends_on: [app]
+    user: "${LOKO_UID}:${LOKO_GID}"
+    init: true
+    stop_signal: SIGTERM
+    hostname: ${LOKO_HOST_PREFIX}-vite
+    working_dir: /app
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        if [ ! -x node_modules/.bin/vite ]; then npm ci; fi
+        exec node --input-type=module < /usr/local/share/loko/vite.mjs
+    environment:
+      HOME: /tmp
+      LOKO_PROJECT_NAME: ${LOKO_PROJECT_NAME}
+      NODE_EXTRA_CA_CERTS: /usr/local/share/ca-certificates/loko.crt
+    volumes:
+      - type: bind
+        source: .
+        target: /app
+    networks:
+      default:
+        use_service_name_alias: false
+        aliases: ["vite.${LOKO_PROJECT_NAME}.loko.test"]
+
+  reverb:
+    image: ${LOKO_PROJECT_NAME}-app
+    pull_policy: never
+    profiles: [reverb]
+    depends_on: [app]
+    user: "${LOKO_UID}:${LOKO_GID}"
+    init: true
+    stop_signal: SIGTERM
+    restart: unless-stopped
+    hostname: ${LOKO_HOST_PREFIX}-reverb
+    working_dir: /app
+    command: ["php", "artisan", "reverb:start", "--host=0.0.0.0", "--port=8080"]
+    environment:
+      HOME: /tmp
+    volumes:
+      - type: bind
+        source: .
+        target: /app
+    networks:
+      default:
+        use_service_name_alias: false
+        aliases: ["reverb.${LOKO_PROJECT_NAME}.loko.test"]
 
 volumes:
   fpm-socket:

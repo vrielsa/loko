@@ -1,0 +1,35 @@
+x-job: &job
+  depends_on: ["${LOKO_APP_SERVICE}"]
+  user: "${LOKO_UID}:${LOKO_GID}"
+  init: true
+  stop_signal: SIGTERM
+  restart: unless-stopped
+  working_dir: /app
+  environment:
+    HOME: /tmp
+  volumes:
+    - type: bind
+      source: ${LOKO_PROJECT_DIR}
+      target: /app
+  networks:
+    default:
+      use_service_name_alias: false
+
+services:
+  worker:
+    <<: *job
+    image: ${LOKO_PROJECT_NAME}-${LOKO_APP_SERVICE}
+    pull_policy: never
+
+  cron:
+    <<: *job
+    build:
+      context: ${LOKO_TEMPLATES_DIR}
+      additional_contexts:
+        loko_app: service:${LOKO_APP_SERVICE}
+      dockerfile_inline: |
+        FROM golang:1.27-alpine AS scheduler
+        RUN CGO_ENABLED=0 go install github.com/aptible/supercronic@v0.2.51
+        FROM loko_app
+        COPY --from=scheduler /go/bin/supercronic /usr/local/bin/supercronic
+    command: ["/usr/local/bin/supercronic", "/app/.loko.crontab"]

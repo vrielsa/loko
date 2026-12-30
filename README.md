@@ -39,6 +39,105 @@ loko art migrate --pretend
 loko stop
 ```
 
+Gebruik `loko logs` voor de logs van het huidige project. De opties van
+Docker Compose werken ook, bijvoorbeeld `loko logs -f` om te volgen of
+`loko logs --tail 100 reverb` voor de laatste regels van Reverb.
+
+Het Laravel-image bevat onder meer de PHP-extensies `intl` en `bcmath`.
+`loko start` bouwt het image opnieuw wanneer het Dockerfile wijzigt.
+
+## Vite en HMR
+
+Zet `VITE_ENABLED=true` in `.loko` en voer `loko start` uit. Loko start
+Vite met de bestaande `vite.config.*` van je project. Als Vite nog ontbreekt
+in `node_modules`, voert de container `npm ci` uit. Gebruik je een andere
+package manager, installeer dan de projectafhankelijkheden vooraf.
+
+Open het gewone HTTPS-projectdomein. Caddy stuurt Vite-assets en de HMR-WebSocket
+via `/_loko/vite/` door naar de devserver. In Laravel verwijst de bestaande
+`@vite`-directive naar die URL via het Laravel Vite-plugin.
+
+## Laravel Reverb
+
+Installeer Reverb eerst in het Laravel-project als broadcasting nog niet is
+ingesteld. Dat kan vanuit de appcontainer met `loko art install:broadcasting`.
+Behoud de `REVERB_APP_ID`, `REVERB_APP_KEY` en `REVERB_APP_SECRET` van je
+project. Zet daarna `REVERB_ENABLED=true` in `.loko` en stem de lokale
+`.env` af op de projectnaam. Voor `PROJECT_NAME=example-project` ziet dat
+er zo uit.
+
+```dotenv
+BROADCAST_CONNECTION=reverb
+REVERB_HOST=reverb.example-project.loko.test
+REVERB_PORT=8080
+REVERB_SCHEME=http
+
+VITE_REVERB_APP_KEY="${REVERB_APP_KEY}"
+VITE_REVERB_HOST=reverb.example-project.loko.test
+VITE_REVERB_PORT=443
+VITE_REVERB_SCHEME=https
+```
+
+Laravel verstuurt events via het interne Reverb-adres op poort 8080. Voeg op
+je laptop `127.0.0.1 reverb.example-project.loko.test` toe aan `/etc/hosts`.
+Traefik brengt de browser via poort 443 naar Caddy. Echo gebruikt zo
+`wss://reverb.example-project.loko.test/app/<key>` met de standaardinstellingen.
+Laat `REVERB_SERVER_PATH` leeg. Een bestaande Echo-configuratie met
+`wsPath: '/_loko/reverb'` op het gewone projectdomein blijft ook werken.
+
+Voer `loko start` uit om de Reverb-container te starten. Als Laravel zijn
+configuratie cachet, wis die dan vóór de start met `loko art config:clear`
+vanuit een draaiende appcontainer.
+
+## Workers en cronjobs
+
+Maak `compose.loko.yaml` naast `.loko` om eigen services toe te voegen. Loko
+neemt dit bestand mee bij `start`, `stop` en `logs`. Bij `loko start`
+starten de services zonder profiel en de services met een ingeschakeld
+Loko-profiel.
+
+De herbruikbare `worker` gebruikt hetzelfde app-image en dezelfde
+bestandsrechten als het project. Geef elke worker een eigen servicenaam
+en het commando van je framework. Dit voorbeeld gebruikt Symfony Messenger.
+
+```yaml
+services:
+  messenger:
+    extends:
+      file: ${LOKO_TEMPLATES_DIR}/jobs.yaml
+      service: worker
+    command: ["php", "bin/console", "messenger:consume", "async"]
+
+  schedule:
+    extends:
+      file: ${LOKO_TEMPLATES_DIR}/jobs.yaml
+      service: cron
+```
+
+Voor Magento kun je als workercommando
+`["php", "bin/magento", "queue:consumers:start", "<consumer>"]` gebruiken.
+Een worker herstart standaard wanneer het proces stopt. Geef een eenmalige
+job `restart: "no"` om die herstart uit te schakelen.
+
+De `cron`-service draait Supercronic met het app-image als basis. Zet je
+planning in `.loko.crontab` in dezelfde projectmap. Gebruik vijf tijdvelden
+gevolgd door het commando. Dit voorbeeld draait de Magento-scheduler elke
+minuut.
+
+```cron
+* * * * * php bin/magento cron:run
+```
+
+Gebruik `loko logs -f messenger schedule` om beide processen te volgen.
+Draai `loko stop` voordat je een service uit `compose.loko.yaml` verwijdert
+of hernoemt.
+
+De standaard `worker` gebruikt de Compose-imagenaam
+`<project>-<app-service>`. Bij een template met een eigen app-imagenaam kun
+je `image` overschrijven. Gebruikt je template een vooraf gebouwd app-image,
+zet dan bij de cronservice `build.additional_contexts.loko_app` op
+`docker-image://<image>`.
+
 ## Gedeelde services en domeinen
 
 `loko service start` start de gedeelde Compose-stack vanuit elke map.
@@ -143,6 +242,8 @@ poort 443 staan `cert.pem` en `key.pem` in `LOKO_TLS_DIR`. De optionele
 services en het gedeelde netwerk komen uit
 [`templates/project-services.yaml`](templates/project-services.yaml).
 
-Met `defaults` leg je standaardversies voor het template vast. Met
+Met `defaults` leg je standaardversies en optionele services voor het template
+vast. Een instelling als `VITE_ENABLED` hoort bij een Compose-service en
+profiel met dezelfde naam in kleine letters, zonder `_ENABLED`. Met
 `commands` geef je extra CLI-commando’s op als argumentlijsten voor de
 appcontainer. Loko geeft verdere argumenten ongewijzigd door.

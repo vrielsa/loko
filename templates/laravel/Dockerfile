@@ -7,8 +7,8 @@ FROM axllent/mailpit:v1.35 AS mailpit
 FROM php:${PHP_VERSION}-fpm-bookworm
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends git libpq-dev libzip-dev unzip \
-    && docker-php-ext-install pdo_mysql pdo_pgsql zip \
+    && apt-get install -y --no-install-recommends git libicu-dev libpq-dev libzip-dev unzip \
+    && docker-php-ext-install bcmath intl pcntl pdo_mysql pdo_pgsql zip \
     && pecl install redis \
     && docker-php-ext-enable redis \
     && rm -rf /var/lib/apt/lists/*
@@ -28,3 +28,4 @@ COPY --from=mailpit /mailpit /usr/local/bin/mailpit
 RUN ln -s /usr/local/bin/mailpit /usr/sbin/sendmail
 ENV MP_SENDMAIL_SMTP_ADDR=mailpit.loko.test:1025
 COPY mail.ini $PHP_INI_DIR/conf.d/loko-mail.ini
+COPY vite.mjs /usr/local/share/loko/vite.mjs

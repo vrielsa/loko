@@ -139,6 +139,87 @@ class LokoTest(unittest.TestCase):
         self.assertFalse((self.state / "authority").exists())
         self.assertFalse((self.state / "certificates").exists())
 
+    def test_project_logs_forward_options_and_include_disabled_profiles(self):
+        logs = self.invoke("logs", "--tail", "100", "-f", "reverb")
+        project_name = logs.index("--project-name")
+        self.assertEqual(logs[project_name + 1], "example-project")
+        project_dir = logs.index("--project-directory")
+        self.assertEqual(logs[project_dir + 1], str(self.project))
+        self.assertEqual(logs[-7:], ["--profile", "*", "logs", "--tail", "100", "-f", "reverb"])
+        self.assertFalse(self.state.exists())
+
+    def test_project_compose_adds_workers_and_cron_to_the_lifecycle(self):
+        overlay = self.project / "compose.loko.yaml"
+        overlay.write_text(
+            "services:\n"
+            "  messenger:\n"
+            "    extends: {file: '${LOKO_TEMPLATES_DIR}/jobs.yaml', service: worker}\n"
+            "    command: [php, 'bin/console', 'messenger:consume', async]\n"
+            "  schedule:\n"
+            "    extends: {file: '${LOKO_TEMPLATES_DIR}/jobs.yaml', service: cron}\n"
+        )
+        start = self.invoke("start")
+        self.assertIn(str(overlay), start)
+        self.assertEqual(start[-8:], [
+            "--profile", "redis", "--profile", "postgres", "up", "--detach", "--build",
+            "https://example-project.loko.test",
+        ])
+        self.assertIn(str(overlay), self.invoke("logs", "messenger", "schedule"))
+        self.assertIn(str(overlay), self.invoke("stop"))
+
+    def test_vite_starts_and_stops_with_its_project_flag(self):
+        config = self.project / ".loko"
+        original = config.read_text()
+        config.write_text(original.replace("VITE_ENABLED=false", "VITE_ENABLED=true"))
+        start = self.invoke("start")
+        self.assertEqual(start[-10:], [
+            "--profile", "vite", "up", "--detach", "--build", "caddy", "redis", "postgres", "vite",
+            "https://example-project.loko.test",
+        ])
+
+        config.write_text(original)
+        start = self.invoke("start")
+        stop = start.index("stop")
+        self.assertEqual(start[stop + 1:stop + 4], ["rabbitmq", "mysql", "vite"])
+        self.assertEqual(start[-7:], [
+            "up", "--detach", "--build", "caddy", "redis", "postgres", "https://example-project.loko.test",
+        ])
+
+    def test_reverb_can_run_alongside_vite_and_be_disabled_separately(self):
+        config = self.project / ".loko"
+        vite = config.read_text().replace("VITE_ENABLED=false", "VITE_ENABLED=true")
+        self.invoke("start")
+        route = self.state / "routes" / "example-project.yaml"
+        tls = self.state / "certificates" / "example-project" / "current"
+        previous_certificate = tls.resolve()
+        self.assertNotIn("HostSNI", route.read_text())
+
+        config.write_text(vite.replace("REVERB_ENABLED=false", "REVERB_ENABLED=true"))
+        start = self.invoke("start")
+        self.assertEqual(start[-13:], [
+            "--profile", "vite", "--profile", "reverb", "up", "--detach", "--build",
+            "caddy", "redis", "postgres", "vite", "reverb", "https://example-project.loko.test",
+        ])
+        self.assertIn("HostSNI(`reverb.example-project.loko.test`)", route.read_text())
+        self.assertIn("passthrough: true", route.read_text())
+        self.assertIn("address: caddy.example-project.loko.test:443", route.read_text())
+        self.assertNotEqual(tls.resolve(), previous_certificate)
+        ca = self.state / "authority" / "public" / "root.crt"
+        subprocess.run(
+            ["openssl", "verify", "-CAfile", ca, "-verify_hostname", "reverb.example-project.loko.test",
+             tls / "cert.pem"],
+            capture_output=True, check=True,
+        )
+
+        config.write_text(vite)
+        start = self.invoke("start")
+        stop = start.index("stop")
+        self.assertEqual(start[stop + 1:stop + 4], ["rabbitmq", "mysql", "reverb"])
+        self.assertEqual(start[-8:], [
+            "up", "--detach", "--build", "caddy", "redis", "postgres", "vite", "https://example-project.loko.test",
+        ])
+        self.assertNotIn("HostSNI", route.read_text())
+
     def test_mailpit_hostname_is_reserved(self):
         (self.project / ".loko").write_text("PROJECT_NAME=mailpit\n")
         with self.assertRaises(subprocess.CalledProcessError) as error:
